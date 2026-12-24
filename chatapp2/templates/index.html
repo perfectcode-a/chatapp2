@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Group Chat</title>
-  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 600px; margin: 20px auto; padding: 0 12px; background: #121212; color: #eee; }
     #messages { list-style: none; padding: 12px; height: 60vh; overflow-y: auto; background: #1e1e1e; border-radius: 8px; }
@@ -26,25 +25,45 @@
   </form>
 
   <script>
-    const socket = io();
     const form = document.getElementById("chat-form");
     const messages = document.getElementById("messages");
+    let offset = 0;
 
-    form.addEventListener("submit", (e) => {
+    async function poll() {
+      try {
+        const res = await fetch(`/messages?after=${offset}`);
+        const data = await res.json();
+        for (const m of data.messages) {
+          const li = document.createElement("li");
+          const strong = document.createElement("strong");
+          strong.textContent = `${m.user}: `;
+          li.appendChild(strong);
+          li.appendChild(document.createTextNode(m.text));
+          messages.appendChild(li);
+        }
+        offset = data.total;
+        if (data.messages.length) messages.scrollTop = messages.scrollHeight;
+      } catch (_) {}
+    }
+
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const user = document.getElementById("username").value.trim();
-      const text = document.getElementById("msg").value.trim();
+      const userInput = document.getElementById("username");
+      const msgInput = document.getElementById("msg");
+      const user = userInput.value.trim();
+      const text = msgInput.value.trim();
       if (!user || !text) return;
-      socket.emit("send_message", { user, text });
-      document.getElementById("msg").value = "";
+      msgInput.value = "";
+      await fetch("/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user, text })
+      });
+      poll();
     });
 
-    socket.on("receive_message", (data) => {
-      const li = document.createElement("li");
-      li.innerHTML = `<strong>${data.user}:</strong> ${data.text}`;
-      messages.appendChild(li);
-      messages.scrollTop = messages.scrollHeight;
-    });
+    poll();
+    setInterval(poll, 1500);
   </script>
 </body>
 </html>
